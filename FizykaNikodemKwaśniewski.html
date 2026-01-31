@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mostek Wheatstone’a – Symulator</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --accent: #2563eb;
+      --accent-2: #0ea5e9;
+      --text: #0f172a;
+      --muted: #475569;
+      --warn: #c2410c;
+      --danger: #b91c1c;
+      --card: #ffffff;
+      --border: #e5e7eb;
+      --wire: #e11d48;
+      --r0: #fbbf24;
+      --rx: #34d399;
+      --galv: #22d3ee;
+      --galv-bg: #0b1220;
+      --line: #94a3b8;
+      --shadow: 0 10px 24px rgba(15,23,42,0.10);
+      --radius: 12px;
+      --radius-sm: 8px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    a { color: var(--accent-2); }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(6px);
+      box-shadow: var(--shadow);
+      border-bottom: 1px solid var(--border);
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    .instr {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .instr-toggle {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .instr-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+    .pill { padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+    main .grid { display: grid; gap: 16px; grid-template-columns: 1.1fr 0.9fr; align-items: start; }
+    @media (max-width: 960px) { main .grid { grid-template-columns: 1fr; } }
+    .panel { display: grid; gap: 12px; grid-template-columns: 1fr; }
+    .controls { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    label { font-weight: 600; color: var(--muted); }
+    input[type="range"] { width: 100%; }
+    select, button, input[type="range"]::-webkit-slider-thumb { cursor: pointer; }
+    select, button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    button.primary { background: var(--accent); color: #fff; border: 1px solid #1d4ed8; font-weight: 700; }
+    button:hover { filter: brightness(0.95); }
+    button:active { transform: translateY(1px); }
+    .gauges { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: center; }
+    .gauge { position: relative; width: 100%; aspect-ratio: 2.2 / 1; background: var(--card); border-radius: var(--radius); border: 1px solid var(--border); overflow: hidden; }
+    .gauge svg { width: 100%; height: 100%; }
+    .readout { font-size: 32px; font-weight: 700; letter-spacing: 0.5px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .warn { color: var(--warn); font-weight: 700; }
+    .danger { color: var(--danger); font-weight: 800; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 6px; font-weight: 700; }
+    .badge-danger { background: rgba(239,68,68,0.15); color: var(--danger); border: 1px solid rgba(239,68,68,0.35); }
+    .badge-warn { background: rgba(249,115,22,0.15); color: var(--warn); border: 1px solid rgba(249,115,22,0.35); }
+    .tip-box { background: rgba(249,115,22,0.12); border: 1px dashed rgba(249,115,22,0.5); color: var(--warn); padding: 10px 12px; border-radius: var(--radius-sm); }
+    .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 8px; }
+    .legend-item { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+    .swatch { width: 14px; height: 14px; border-radius: 3px; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* Spoiler/zdrapka dla Rx,20 */
+    .spoiler {
+      position: relative;
+      color: transparent;
+      text-shadow: 0 0 10px rgba(71,85,105,0.9);
+      background: linear-gradient(90deg, rgba(148,163,184,0.4), rgba(226,232,240,0.6));
+      border-radius: 6px;
+      padding: 4px 8px;
+      transition: all 0.15s ease;
+    }
+    .spoiler:hover {
+      color: var(--text);
+      text-shadow: none;
+      background: rgba(226,232,240,0.4);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap card instr" id="instr">
+      <div class="instr-toggle" onclick="toggleInstr()">
+        <div class="row">
+          <strong>Instrukcja startowa</strong>
+          <span class="pill">Cel: wyzeruj wskazówkę galwanometru</span>
+        </div>
+        <span id="instrToggleLabel">Zwiń</span>
+      </div>
+      <div class="muted" style="font-size:12px;">Autor: Nikodem Kwaśniewski</div>
+      <div id="instrBody">
+        <div class="instr-steps">
+          <div class="card" style="background:rgba(255,255,255,0.02); border:1px solid var(--border);">
+            <div class="pill">Krok 1</div>
+            <div>Wylosuj nieznany opór <strong>R<sub>x,20</sub></strong>.</div>
+          </div>
+          <div class="card" style="background:rgba(255,255,255,0.02); border:1px solid var(--border);">
+            <div class="pill">Krok 2</div>
+            <div>Wybierz opornik wzorcowy <strong>R<sub>0</sub></strong> z listy (rząd wielkości).</div>
+          </div>
+          <div class="card" style="background:rgba(255,255,255,0.02); border:1px solid var(--border);">
+            <div class="pill">Krok 3</div>
+            <div>Przesuwaj suwak długości <strong>L<sub>1</sub></strong>, obserwuj wskazówkę.</div>
+          </div>
+          <div class="card" style="background:rgba(255,255,255,0.02); border:1px solid var(--border);">
+            <div class="pill">Krok 4</div>
+            <div>Cel: ustaw wskazówkę na <strong>0</strong>. Wynik <strong>R<sub>x</sub></strong> odczytasz z formuły mostka.</div>
+          </div>
+        </div>
+        <div class="legend" style="margin-top:8px;">
+          <div class="legend-item"><span class="swatch" style="background:var(--accent);"></span>Źródło zasilania</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--accent-2);"></span>Galwanometr (amperomierz)</div>
+          <div class="legend-item"><span class="swatch" style="background:#fbbf24;"></span>R<sub>0</sub> (opornik wzorcowy)</div>
+          <div class="legend-item"><span class="swatch" style="background:#34d399;"></span>R<sub>x</sub> (opornik badany)</div>
+          <div class="legend-item"><span class="swatch" style="background:#e11d48;"></span>Przewód oporowy L<sub>1</sub>/L<sub>2</sub></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" style="padding-top:16px; padding-bottom:32px;">
+    <div class="grid">
+      <section class="card panel">
+        <h3>Schemat mostka</h3>
+        <div id="schematic" style="background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:12px;">
+          <svg viewBox="0 0 400 240" role="img" aria-label="Schemat mostka Wheatstone'a">
+            <!-- przewód oporowy -->
+            <line x1="60" y1="120" x2="340" y2="120" stroke="var(--wire)" stroke-width="6" stroke-linecap="round" />
+            <!-- suwak -->
+            <line id="sliderMark" x1="200" y1="110" x2="200" y2="130" stroke="var(--galv-bg)" stroke-width="4" />
+            <!-- R0 -->
+            <rect x="60" y="50" width="80" height="20" rx="4" fill="none" stroke="var(--r0)" stroke-width="3" />
+            <text x="100" y="46" fill="var(--r0)" font-size="12" text-anchor="middle">R0</text>
+            <!-- Rx -->
+            <rect x="260" y="50" width="80" height="20" rx="4" fill="none" stroke="var(--rx)" stroke-width="3" />
+            <text x="300" y="46" fill="var(--rx)" font-size="12" text-anchor="middle">Rx</text>
+            <!-- zasilanie -->
+            <line x1="60" y1="200" x2="100" y2="200" stroke="var(--accent)" stroke-width="4" />
+            <line x1="80" y1="188" x2="80" y2="212" stroke="var(--accent)" stroke-width="4" />
+            <line x1="260" y1="200" x2="300" y2="200" stroke="var(--accent)" stroke-width="4" />
+            <line x1="280" y1="188" x2="280" y2="212" stroke="var(--accent)" stroke-width="4" />
+            <text x="170" y="208" fill="var(--accent)" font-size="12">Źródło</text>
+            <!-- galwanometr -->
+            <circle cx="200" cy="90" r="20" fill="var(--card)" stroke="var(--galv)" stroke-width="3" />
+            <text x="200" y="94" fill="var(--galv)" font-size="12" text-anchor="middle">G</text>
+            <!-- połączenia -->
+            <line x1="100" y1="70" x2="200" y2="70" stroke="var(--line)" stroke-width="3" />
+            <line x1="200" y1="70" x2="300" y2="70" stroke="var(--line)" stroke-width="3" />
+            <line x1="100" y1="70" x2="100" y2="120" stroke="var(--line)" stroke-width="3" />
+            <line x1="300" y1="70" x2="300" y2="120" stroke="var(--line)" stroke-width="3" />
+            <line x1="100" y1="120" x2="100" y2="200" stroke="var(--line)" stroke-width="3" />
+            <line x1="300" y1="120" x2="300" y2="200" stroke="var(--line)" stroke-width="3" />
+            <!-- punkty A/B -->
+            <text x="52" y="124" fill="var(--muted)" font-size="12" text-anchor="end">A (0 cm)</text>
+            <text x="348" y="124" fill="var(--muted)" font-size="12" text-anchor="start">B (100 cm)</text>
+          </svg>
+        </div>
+        <div class="legend">
+          <div class="legend-item"><span class="swatch" style="background:var(--r0);"></span>R<sub>0</sub> opornik wzorcowy</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--rx);"></span>R<sub>x</sub> badany</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--galv);"></span>Galwanometr</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--accent);"></span>Źródło</div>
+          <div class="legend-item"><span class="swatch" style="background:var(--wire);"></span>Przewód L<sub>1</sub>/L<sub>2</sub></div>
+        </div>
+      </section>
+
+      <section class="card panel">
+        <h3>Panel sterowania</h3>
+        <div class="controls">
+          <div class="field">
+            <label>Nieznany opór R<sub>x,20</sub> (losuj)</label>
+            <div class="row">
+              <button class="primary" onclick="randomizeRx()">Wylosuj nowe Rx</button>
+              <span class="muted spoiler" id="rx20Label" title="Najedź, aby sprawdzić wartość"></span>
+            </div>
+          </div>
+          <div class="field">
+            <label>Opornik wzorcowy R<sub>0</sub></label>
+            <select id="r0Select" onchange="updateState()"></select>
+          </div>
+          <div class="field">
+            <label>Pozycja suwaka L<sub>1</sub> [cm]</label>
+            <input type="range" id="l1Slider" min="0" max="100" step="0.1" value="50" oninput="updateState()" />
+            <div class="row">
+              <span class="pill">0 cm</span>
+              <span id="l1Label"></span>
+              <span class="pill">100 cm</span>
+            </div>
+          </div>
+          <div class="field">
+            <label><input type="checkbox" id="thermoToggle" onchange="toggleThermo()" /> Tryb termometru</label>
+            <div id="tempControls" style="display:none;">
+              <input type="range" id="tempSlider" min="0" max="100" step="1" value="20" oninput="updateState()" />
+              <div class="row">
+                <span class="pill">0°C</span>
+                <span id="tempLabel"></span>
+                <span class="pill">100°C</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <h4>Wyniki i galwanometr</h4>
+        <div class="gauges">
+          <div class="card" style="border:1px solid var(--border);">
+            <div class="muted">Odczyt mostka (R<sub>measured</sub>)</div>
+            <div class="readout" id="reading">--</div>
+            <div class="row">
+              <span id="shortBadge" class="badge badge-danger" style="display:none;">ZWARCIE! Ryzyko uszkodzenia galwanometru.</span>
+              <span id="edgeTip" class="badge badge-warn" style="display:none;">Mała precyzja. Zmień R0 na mniejszy/większy.</span>
+            </div>
+            <div class="muted" id="suggestion">Sugestia R0: ...</div>
+          </div>
+          <div class="gauge">
+            <svg viewBox="0 0 200 110">
+              <!-- tło łuku -->
+              <path d="M20 95 Q100 15 180 95" fill="none" stroke="var(--galv-bg)" stroke-width="12" />
+              <!-- cienki tor tła dla czytelności -->
+              <path d="M20 95 Q100 15 180 95" fill="none" stroke="var(--line)" stroke-width="8" />
+              <!-- skala aktywna -->
+              <path d="M20 95 Q100 15 180 95" fill="none" stroke="var(--galv)" stroke-width="6" />
+              <!-- ticki orientacyjne -->
+              <g stroke="var(--text)" stroke-width="2" stroke-linecap="round" opacity="0.8">
+                <line x1="100" y1="18" x2="100" y2="30" transform="rotate(-60 100 95)" />
+                <line x1="100" y1="18" x2="100" y2="30" transform="rotate(-30 100 95)" />
+                <line x1="100" y1="18" x2="100" y2="30" />
+                <line x1="100" y1="18" x2="100" y2="30" transform="rotate(30 100 95)" />
+                <line x1="100" y1="18" x2="100" y2="30" transform="rotate(60 100 95)" />
+              </g>
+              <!-- wskazówka -->
+              <line id="needle" x1="100" y1="95" x2="100" y2="32" stroke="var(--accent)" stroke-width="5" stroke-linecap="round" transform="rotate(0 100 95)" />
+              <circle cx="100" cy="95" r="6" fill="var(--card)" stroke="var(--border)" stroke-width="2" />
+              <text x="100" y="18" fill="var(--text)" font-size="12" text-anchor="middle">0</text>
+              <text x="32" y="92" fill="var(--text)" font-size="11" text-anchor="middle">-</text>
+              <text x="168" y="92" fill="var(--text)" font-size="11" text-anchor="middle">+</text>
+              <text x="100" y="106" fill="var(--text)" font-size="11" font-weight="600" text-anchor="middle">Galwanometr</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px;">
+      <h3>Dyskusja i porady</h3>
+      <div class="tip-box" id="edgeText" style="display:none;">Mała precyzja. Zmień R0 na mniejszy/większy.</div>
+      <p class="muted" id="discussion">Mierzysz opór rzędu 100Ω, sugerowany opornik R0 to 100Ω dla największej precyzji.</p>
+    </section>
+  </main>
+
+  <script>
+    // --- Stan aplikacji ---
+    const r0Options = [1,10,100,1_000,10_000,100_000,1_000_000,10_000_000];
+    const l1Slider = document.getElementById('l1Slider');
+    const l1Label = document.getElementById('l1Label');
+    const tempSlider = document.getElementById('tempSlider');
+    const tempLabel = document.getElementById('tempLabel');
+    const thermoToggle = document.getElementById('thermoToggle');
+    const r0Select = document.getElementById('r0Select');
+    const reading = document.getElementById('reading');
+    const shortBadge = document.getElementById('shortBadge');
+    const edgeTip = document.getElementById('edgeTip');
+    const edgeText = document.getElementById('edgeText');
+    const suggestion = document.getElementById('suggestion');
+    const discussion = document.getElementById('discussion');
+    const rx20Label = document.getElementById('rx20Label');
+    const needle = document.getElementById('needle');
+    const sliderMark = document.getElementById('sliderMark');
+    const instrBody = document.getElementById('instrBody');
+    const instrToggleLabel = document.getElementById('instrToggleLabel');
+
+    let rx20 = 120; // opór bazowy w 20°C
+    let tempC = 20;
+    let r0 = 100;
+
+    // Losowanie Rx w log-skali, by obejmować szeroki zakres.
+    function randomizeRx() {
+      const min = Math.log10(1);
+      const max = Math.log10(1_000_000);
+      const rnd = Math.pow(10, min + Math.random() * (max - min));
+      rx20 = Math.round(rnd * 100) / 100; // 2 miejsca
+      rx20Label.textContent = `Rx,20 = ${formatOhms(rx20)}`;
+      updateState();
+    }
+
+    // Formatowanie jednostek.
+    function formatOhms(value) {
+      if (!isFinite(value)) return 'OL';
+      let v = value;
+      let suffix = 'Ω';
+      if (value >= 1_000_000) { v = value / 1_000_000; suffix = 'MΩ'; }
+      else if (value >= 1_000) { v = value / 1_000; suffix = 'kΩ'; }
+      const fixed = v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+      return `${fixed} ${suffix}`;
+    }
+
+    // R_x(T) = R_x,20 * (1 + 0.0039*(T-20)) – temperatura miedzi.
+    function computeRxT(rx20Val, tempCVal) {
+      return rx20Val * (1 + 0.0039 * (tempCVal - 20));
+    }
+
+    // Warunek zwarcia: blisko 0 lub 100 cm.
+    function isShortPosition(l1Cm) {
+      return l1Cm < 1 || l1Cm > 99;
+    }
+
+    // R_measured = R0 * L1 / (100 - L1)
+    function computeMeasured(r0Val, l1Cm) {
+      return r0Val * l1Cm / (100 - l1Cm);
+    }
+
+    // Przeliczenie na kąt wskazówki (proporcja różnicy potencjałów) z ograniczeniem skali.
+    function computeNeedleAngle(rMeasured, rxT) {
+      const delta = (rMeasured - rxT) / (rMeasured + rxT);
+      return delta * 70;
+    }
+
+    // Sugestia R0 na podstawie rzędu wielkości Rx.
+    function suggestR0(target) {
+      if (!isFinite(target) || target <= 0) return '—';
+      let best = r0Options[0];
+      let bestDelta = Infinity;
+      for (const opt of r0Options) {
+        const delta = Math.abs(Math.log10(opt / target));
+        if (delta < bestDelta) { bestDelta = delta; best = opt; }
+      }
+      return best;
+    }
+
+    // Aktualizacja wskazówki; clamp do [-70, 70] deg.
+    function setNeedle(angle) {
+      const clamped = Math.max(-70, Math.min(70, angle));
+      needle.setAttribute('transform', `rotate(${clamped} 100 90)`);
+      return clamped; // zwracamy do celów testowych
+    }
+
+    function toggleThermo() {
+      const active = thermoToggle.checked;
+      document.getElementById('tempControls').style.display = active ? 'block' : 'none';
+      if (!active) {
+        tempSlider.value = 20;
+      }
+      updateState();
+    }
+
+    function updateState() {
+      // odczyt UI
+      r0 = Number(r0Select.value);
+      const l1 = Number(l1Slider.value);
+      l1Label.textContent = `${l1.toFixed(1)} cm`;
+      tempC = thermoToggle.checked ? Number(tempSlider.value) : 20;
+      tempLabel.textContent = `${tempC.toFixed(0)} °C`;
+
+      // przesuwka w SVG
+      const x = 60 + (l1 / 100) * 280;
+      sliderMark.setAttribute('x1', x);
+      sliderMark.setAttribute('x2', x);
+
+      // obliczenia fizyczne
+      // R_x(T) = R_x,20 * (1 + 0.0039*(T-20))
+      const rxT = computeRxT(rx20, tempC);
+
+      // Zwarcie: L1<1 cm lub >99 cm
+      const isShort = isShortPosition(l1);
+
+      // R_measured = R0 * L1 / (100 - L1)
+      let rMeasured = computeMeasured(r0, l1);
+
+      // Wyświetlacz
+      if (isShort) {
+        reading.textContent = 'OL';
+        shortBadge.style.display = '';
+      } else {
+        reading.textContent = formatOhms(rMeasured);
+        shortBadge.style.display = 'none';
+      }
+
+      // Porada brzegowa
+      const edge = l1 < 20 || l1 > 80;
+      edgeTip.style.display = edge ? '' : 'none';
+      edgeText.style.display = edge ? '' : 'none';
+
+      // Sugestia R0
+      const suggested = suggestR0(rxT);
+      suggestion.textContent = `Sugestia R0: ${formatOhms(suggested)}`;
+      discussion.textContent = `Mierzysz opór rzędu ${formatOhms(rxT)}, sugerowany opornik R0 to ${formatOhms(suggested)} dla największej precyzji.`;
+
+      // Wskazówka amperomierza
+      if (isShort) {
+        setNeedle(70); // maksymalne wychylenie przy zwarciu
+      } else {
+        // prosty model różnicy potencjałów -> skala wskazówki
+        const angle = computeNeedleAngle(rMeasured, rxT);
+        setNeedle(angle);
+      }
+    }
+
+    function toggleInstr() {
+      const open = instrBody.style.display !== 'none';
+      if (open) {
+        instrBody.style.display = 'none';
+        instrToggleLabel.textContent = 'Rozwiń';
+      } else {
+        instrBody.style.display = '';
+        instrToggleLabel.textContent = 'Zwiń';
+      }
+    }
+
+    function init() {
+      // populate R0 list
+      r0Select.innerHTML = r0Options.map(v => `<option value="${v}">${formatOhms(v)}</option>`).join('');
+      r0Select.value = r0;
+      randomizeRx();
+      updateState();
+      runTests(); // testy w kodzie, log do konsoli
+    }
+
+    // Proste testy wewnętrzne (logiczne i fizyczne).
+    function runTests() {
+      const results = [];
+      const add = (name, ok, detail) => results.push({ name, ok, detail });
+
+      // 1) Wzór temperaturowy: Rx,20=100Ω, T=100°C → 100*(1+0.0039*80)=131.2Ω
+      const rxTTest = computeRxT(100, 100);
+      add('Temperatura Rx(T)', Math.abs(rxTTest - 131.2) < 1e-3, `Rx(T)=${rxTTest.toFixed(4)} vs 131.2Ω`);
+
+      // 2) Mostek: R0=100Ω, L1=25cm → 100*25/(75)=33.333...
+      const rMeasTest = computeMeasured(100, 25);
+      add('R_measured', Math.abs(rMeasTest - 33.3333333) < 1e-3, `R_measured=${rMeasTest.toFixed(4)}Ω`);
+
+      // 3) Zwarcie: poniżej 1 cm i powyżej 99 cm.
+      add('Zwarcie <1 cm', isShortPosition(0.5) === true, 'L1=0.5 cm');
+      add('Zwarcie >99 cm', isShortPosition(99.5) === true, 'L1=99.5 cm');
+      add('Brak zwarcia środek', isShortPosition(50) === false, 'L1=50 cm');
+
+      // 4) Galwanometr: balans → kąt ~0; duży delta → klamra 70°.
+      const angleZero = computeNeedleAngle(100, 100);
+      add('Kąt przy równowadze', Math.abs(angleZero) < 1e-6, `angle=${angleZero.toFixed(6)}°`);
+      const angleClamp = setNeedle(500); // testujemy klamrę
+      add('Klamra wskazówki', angleClamp === 70, `angle=${angleClamp}`);
+
+      const okCount = results.filter(r => r.ok).length;
+      console.log(`Testy mostka: ${okCount}/${results.length} OK`);
+      results.forEach(r => console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name} — ${r.detail}`));
+      return results;
+    }
+
+    init();
+  </script>
+</body>
+</html>
